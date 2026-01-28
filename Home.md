@@ -54,6 +54,23 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 
 ---
 
+### 5. File Upload Error Message Improvements
+**What Changed:**
+- Enhanced error messages when file uploads are blocked due to "Allowed File Extensions" restrictions
+- Error messages now explicitly state which file type was rejected AND which file types are allowed
+- Fixed exception handling to preserve specific error messages instead of replacing them with a generic "Error uploading file" message
+
+**Before:**
+> "Error uploading file"
+
+**After:**
+> "File type '.pdf' is not allowed. Allowed types: txt, docx, md"
+
+**Files Modified:**
+- `backend/open_webui/routers/files.py`
+
+---
+
 ## Deployment Notes
 
 **Prerequisites:**
