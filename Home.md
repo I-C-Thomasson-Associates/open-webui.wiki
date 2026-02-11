@@ -71,6 +71,31 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 
 ---
 
+### 6. Memory Import/Export with Batch API
+**What Changed:**
+- Added "Export Memories" button to the Manage Memory modal that downloads all memories as a clean, editable JSON array of strings (no IDs or metadata)
+- Added "Import Memories" button that accepts a JSON file in the same format and bulk-imports memories via a new batch API endpoint
+- New `POST /memories/batch/add` backend endpoint that performs bulk DB insert in a single transaction, generates embeddings in batch (leveraging the embedding function's built-in batching), and chunks vector DB upserts to stay within ChromaDB's max batch size limit
+- Import button shows "Importing..." loading state with all other buttons disabled during the operation
+- Modal now shows "Loading..." text while memories are being fetched instead of the empty state message
+
+**Export Format:**
+```json
+[
+  "User prefers dark mode",
+  "User's favorite language is Python",
+  "User works in healthcare IT"
+]
+```
+
+**Files Modified:**
+- `src/lib/components/chat/Settings/Personalization/ManageModal.svelte` — UI: export/import buttons, loading states
+- `src/lib/apis/memories/index.ts` — Frontend API: `addMemoriesBatch()` function
+- `backend/open_webui/routers/memories.py` — Backend API: `POST /memories/batch/add` endpoint
+- `backend/open_webui/models/memories.py` — Model: `insert_memories_batch()` method
+
+---
+
 ## Deployment Notes
 
 **Prerequisites:**
