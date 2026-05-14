@@ -96,6 +96,18 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 
 ---
 
+### 7. Open Terminal File Persist Tool
+
+**What Changed:**
+- Added a new extensions (`ext`) folder in `backend/open_webui` for SO specific extensions.
+- Added `terminal_persist_tool.py` to the built-in tool options so that the LLM can transfer files between OWUI and the terminal instance.
+- Added tool schema and usage instructions in `tools.py`
+
+**Files Modified:**
+- `backend/open_webui/tools.py` for tool definitions
+
+---
+
 ## Deployment Notes
 
 **Prerequisites:**
