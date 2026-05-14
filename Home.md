@@ -96,16 +96,22 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 
 ---
 
-### 7. Open Terminal File Persist Tool
-
+### 7. Open Terminal File Persist + Transfer Tools
 **What Changed:**
-- Added a new extensions (`ext`) folder in `backend/open_webui` for SO specific extensions.
-- Added `terminal_persist_tool.py` to the built-in tool options so that the LLM can transfer files between OWUI and the terminal instance.
-- Added tool schema and usage instructions in `tools.py`
+- Added an `ext` folder under `backend/open_webui` for fork-specific extensions.
+- Added `terminal_persist_tool.py` to support file transfer between the terminal instance and Open WebUI.
+- `terminal_persist_tool` returns:
+  - `file_id`
+  - `download_url` (e.g. `/api/v1/files/{file_id}/content`)
+  - `download_markdown` (e.g. `[Download simple.txt](/api/v1/files/{file_id}/content)`)
+- Added reverse transfer support with `transfer_file_to_terminal` so a stored chat file can be sent back to the terminal machine using:
+  - `file_id`
+  - `path` (destination path; trailing slash means directory target)
 
 **Files Modified:**
-- `backend/open_webui/tools.py` for tool definitions
-
+- `backend/open_webui/ext/terminal_persist_tool.py`
+- `backend/open_webui/utils/tools.py`
+- `backend/open_webui/ext/__init__.py` (extension namespace)
 ---
 
 ## Deployment Notes
