@@ -112,6 +112,21 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 - `backend/open_webui/ext/terminal_persist_tool.py`
 - `backend/open_webui/utils/tools.py`
 - `backend/open_webui/ext/__init__.py` (extension namespace)
+
+---
+
+### 8. Capture Audio Feature
+**What Changed:**
+- Added a new option in the chat under `Catpure` named `Capture Audio`. The feature records two audio streams simultaneously in 5min chunks. The sources are chosen by the user when they select the start option.
+- Modified the default transcribe audio method to support diarization via Azure AI Speech and helper methods for parsing the result from Azure.
+
+**Files Modified:**
+- `backend/open_webui/routers/audio.py`
+- `src/lib/apis/audio/index.ts`
+- `src/lib/components/chat/MessageInput.svelte`
+- `src/lib/components/chat/MessageInput/InputMenu.svelte`
+- ADDED - `src/lib/components/chat/MessageInput/MeetingAudioCapture.svelte`
+
 ---
 
 ## Deployment Notes
