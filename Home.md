@@ -127,6 +127,8 @@ The `jp_dev` and `jp_prod` branches are based on Open WebUI v0.7.2 (released Jan
 - `src/lib/components/chat/MessageInput/InputMenu.svelte`
 - ADDED - `src/lib/components/chat/MessageInput/MeetingAudioCapture.svelte`
 
+Commit - [55ed65b](https://github.com/I-C-Thomasson-Associates/open-webui/commit/55ed65bb76cd96462c06dfc2cc12377e7a095517#diff-a9e6bb92054e839b5c4090aca07a28e7909919eaa2ecabf4ef1052a1d9a9c133)
+
 ---
 
 ## Deployment Notes
