@@ -131,6 +131,22 @@ Commit - [55ed65b](https://github.com/I-C-Thomasson-Associates/open-webui/commit
 
 ---
 
+### 9. `DATABASE_URL` modifications
+
+**What Changed:**
+- Added the following code that adds the DB_NAME after pulling the database url from keyvault
+```csharp
+if 'postgre' in DATABASE_URL:
+    log.info('Using DATABASE_URL from secrets manager or environment variable.')
+    DATABASE_URL = DATABASE_URL + '/openwebui?sslmode=require'
+```
+**Files Modified:**
+- `/backend/open_webui/env.py`
+
+Commit - [e40ae2a](https://github.com/I-C-Thomasson-Associates/open-webui/commit/e40ae2af7bd51b8a6718ad120b811fc5bcfe9cb6)
+
+---
+
 ## Deployment Notes
 
 **Prerequisites:**
