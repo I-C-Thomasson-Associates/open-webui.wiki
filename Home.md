@@ -147,6 +147,27 @@ Commit - [e40ae2a](https://github.com/I-C-Thomasson-Associates/open-webui/commit
 
 ---
 
+### 10. OAuth Callback Proxy for Tool Servers
+**What Changed:**
+- Added UI support to configure auth_callback_proxy on tool servers.
+- Added backend callback proxy middleware to match configured host/path and forward OAuth callback requests to the target URL.
+- Added centralized validation for callback proxy config (host, path, url) and aligned API validation errors.
+- Updated callback target handling to require HTTPS URLs and keep runtime proxy behavior consistent with validation.
+
+**Files Modified:**
+- src/lib/components/AddToolServerModal.svelte
+- backend/open_webui/main.py
+- backend/open_webui/routers/configs.py
+- backend/open_webui/utils/asgi_middleware.py
+- backend/open_webui/utils/auth_callback_proxy_security.py
+
+**Commits:**
+- [1c21e8209](https://github.com/I-C-Thomasson-Associates/open-webui/commit/1c21e820965af920a81a44e2a197314527574f7f) — feat: add AuthCallbackProxyMiddleware and UI support for OAuth callback proxy configuration
+- [a39bd0819](https://github.com/I-C-Thomasson-Associates/open-webui/commit/a39bd08190ecc4fee12e541c5f12247d8c3ba008) — feat: implement auth callback proxy validation and security enhancements
+- [aac1c4257](https://github.com/I-C-Thomasson-Associates/open-webui/commit/aac1c4257d9834a9b87f78999ad529b832285117) — feat: enforce HTTPS for auth callback proxy configuration and validation
+
+---
+
 ## Deployment Notes
 
 **Prerequisites:**
