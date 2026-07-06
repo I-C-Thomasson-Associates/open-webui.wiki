@@ -1,10 +1,10 @@
 Welcome to the ICT OpenWebUI Fork
 
-# jp_dev and jp_prod Branch Differences
+# jp_dev and prod Branch Differences
 
 ## Overview
 
-The `jp_dev` and `jp_prod` branches are based on Open WebUI with custom modifications for ICT / Salas O'Brien deployment.
+The `jp_dev` and `prod` branches are based on Open WebUI with custom modifications for ICT / Salas O'Brien deployment.
 
 Current rebased `jp_dev` target:
 
@@ -574,7 +574,7 @@ if 'postgre' in DATABASE_URL:
 
 **Important:**
 
-These changes are intended to be reflected in both the `jp_dev` and `jp_prod` branches.
+These changes are intended to be reflected in both the `jp_dev` and `prod` branches.
 
 After rebasing onto a newer upstream Open WebUI version, verify the following before deployment:
 
@@ -585,68 +585,3 @@ After rebasing onto a newer upstream Open WebUI version, verify the following be
 - Salas O'Brien analytics and Usage routers are registered exactly once.
 - Tool result attachment handling is still wired into middleware/tool execution.
 - `get_secret()` is still used for sensitive values that should come from Key Vault.
-
----
-
-## Current Rebase Fix Plan
-
-### 1. Stabilize the Git State
-
-- Confirm whether the current dirty working tree changes are accidental.
-- If accidental, restore the working tree to committed `jp_dev`.
-- Keep `backup/jp_dev-before-rebase` as the safety reference.
-- Do not push or commit until the working tree is clean or intentionally staged.
-
-### 2. Verify Committed `jp_dev` Feature Wiring
-
-- Check `backend/open_webui/main.py` for required router/middleware registration:
-  - `audio_capture_router`
-  - `terminal_tool_gateway`
-  - `AuthCallbackProxyMiddleware`
-  - `salasobrien.router`
-  - `usage.router`
-- Remove duplicate `salasobrien.router` registration if confirmed.
-- Confirm Capture Audio route is not registered twice or shadowed by another route.
-
-### 3. Fix Features That Are Stale Against Open WebUI `0.10.2`
-
-- Memory import/export:
-  - preserve `content`, `type`, `path`, `meta`
-  - still accept old string-array imports
-  - use the current async vector DB and `memory_vector_text(...)`
-- Capture Audio:
-  - align frontend API signatures with current backend transcription route
-  - verify diarization option handling
-  - verify chunk combine/dedup flow
-- Tool result attachments:
-  - verify middleware still converts base64/file tool results into Open WebUI files
-  - test text attachment decoding
-
-### 4. Run Targeted Smoke Tests
-
-- Backend import/startup smoke test.
-- Frontend typecheck.
-- Route existence checks for:
-  - `/api/v1/audio/capture/transcriptions`
-  - `/api/v1/ext/terminal-tool-gateway`
-  - `/api/v1/salasobrien`
-  - `/api/v1/usage`
-  - `/api/v1/memories/batch/add`
-- Manual UI checks for:
-  - Capture Audio menu item
-  - Memory Import/Export buttons
-  - Usage tab
-  - Tool server callback proxy settings
-  - Terminal file transfer tool behavior
-
-### 5. Push After Validation
-
-- Because this was a rebase, update remote `jp_dev` with:
-
-```bash
-git push --force-with-lease origin jp_dev
-```
-
-- After `jp_dev` is validated, decide how to update fork `main`:
-  - merge `jp_dev` into `main`, or
-  - fast-forward/reset fork `main` to `jp_dev`, depending on branch policy.
