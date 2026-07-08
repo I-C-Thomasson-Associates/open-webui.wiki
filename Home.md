@@ -316,29 +316,94 @@ if 'postgre' in DATABASE_URL:
 
 ---
 
-### 12. Salas O'Brien Analytics Endpoint
+## 12. Salas O'Brien Analytics Endpoint
 
 **What Changed:**
 
-- Added a custom `salasobrien` backend router for analytics reporting.
-- Adds utilities for model usage and cost analysis.
-- Supports reporting token usage, model names, message metadata, user/group attribution, and cost information.
-- Added route updates for analytics compatibility.
+- Added a custom `salasobrien` backend router exposing an admin-only analytics endpoint for Power BI chargeback reporting.
+- Added a `salasobrien_cost` utility that resolves the USD cost of each assistant message from token usage.
+- Reads per-assistant-message rows directly from the `chat_message` table (token usage, model id/name, chat metadata, user identity).
+- Attributes each message to a business unit via the user's group membership.
+- Prices OpenRouter messages from the provider-supplied cost and Azure Foundry messages from a Key Vault rate table.
+
+**Endpoint:**
+
+`GET /api/v1/salasobrien/analytics` — admin-only (`get_admin_user`).
+
+Query parameters:
+
+- `start` (required) — epoch seconds, inclusive
+- `end` (required) — epoch seconds, exclusive (window must not exceed 366 days)
+- `group` (optional) — filter to a single business unit / group name
+- `cursor` (optional) — opaque cursor returned as `next_cursor` from the previous page
+- `limit` (optional) — rows per page, default 10,000, max 100,000
+
+**Response Format:**
+
+```
+{
+  "rows": [
+    {
+      "timestamp": 1745539200,
+      "chat_id": "…",
+      "chat_title": "Submittal review",
+      "user_id": "…",
+      "user_email": "user@salasobrien.com",
+      "user_name": "First Last",
+      "business_unit": "Engineering",
+      "model": "FOUNDRY.gpt-5.4",
+      "model_name": "GPT-5.4",
+      "prompt_tokens": 1200,
+      "completion_tokens": 340,
+      "total_tokens": 1540,
+      "cost_usd": 0.008100
+    }
+  ],
+  "next_cursor": "MTc0NTUzOTIwMDp…"
+}
+```
+
+`next_cursor` is `null` on the final page. To page through a window, pass the returned `next_cursor` back on the next request until it is `null`.
+
+
+**Cost Resolution (`salasobrien_cost.py`):**
+
+- **OpenRouter models** — the `cost` field is already present in the usage block and is trusted/passed through directly. No rate table needed.
+- **Azure Foundry models** — do not return cost, so cost is computed from token counts × per-million rates loaded on every request from Key Vault secret `FOUNDRY-MODEL-RATES` (only Foundry models need entries).
+- Supports tiered pricing (`tier_threshold` + `*_long` rates) and a cached-token discount via `prompt_tokens_details.cached_tokens`.
+- **Custom agents** log under their own id (which has no pricing info); the route substitutes the agent's base model so the Foundry rate path can price them.
+- Messages with zero prompt and zero completion tokens resolve to `null` cost (guards historical rows with no usage).
+
+**Foundry Rate Table Format:**
+
+The rate table maps the model id — lowercased with the `foundry.` prefix stripped (e.g. `FOUNDRY.gpt-5.4` → `gpt-5.4`) — to its per-million-token rates. Entries may add `tier_threshold` and `*_long` rates for tiered pricing.
+
+```
+{
+  "gpt-5.5":  { "input": 5.00, "cached_input": 0.50, "output": 30.00 },
+  "gpt-5.4":  {
+    "input": 2.50, "cached_input": 0.25, "output": 15.00,
+    "input_long": 5.00, "cached_input_long": 0.50, "output_long": 22.50,
+    "tier_threshold": 272000
+  },
+  "deepseek-v3.2": { "input": 0.58, "cached_input": 0.58, "output": 1.68 }
+}
+```
 
 **Files Modified:**
 
-- `backend/open_webui/routers/salasobrien.py`
-- `backend/open_webui/utils/salasobrien_cost.py`
-- `backend/open_webui/main.py`
-- `src/lib/apis/analytics/index.ts`
+- `backend/open_webui/routers/salasobrien.py` — analytics endpoint, cursor pagination, BU attribution
+- `backend/open_webui/utils/salasobrien_cost.py` — cost resolution, Foundry rate loading from Key Vault
+- `backend/open_webui/main.py` — router registration under `/api/v1/salasobrien`
+- `src/lib/apis/analytics/index.ts` — frontend API bindings
 
 **Commits:**
 
-- `cc77aa133` - adding salasobrien.py router with analytics endpoint and util for cost analysis
-- `8951f692b` / `1924f4444` - routing model rates logic to pull from Key Vault
-- `2076c7572` / `dceba3bf5` - updating route to include model names
-- `6b738f885` / `36ec1fcf5` - fix: update salasobrien route for analytics
-- `b933686d5` / `c32196ce8` - fix: re-register salasobrien router dropped in upstream merge
+- `cc77aa133` — adding salasobrien.py router with analytics endpoint and util for cost analysis
+- `8951f692b` / `1924f4444` — routing model rates logic to pull from Key Vault
+- `2076c7572` / `dceba3bf5` — updating route to include model names
+- `6b738f885` / `36ec1fcf5` — fix: update salasobrien route for analytics
+- `b933686d5` / `c32196ce8` — fix: re-register salasobrien router dropped in upstream merge
 
 ---
 
