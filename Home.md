@@ -1,16 +1,24 @@
-Welcome to the ICT OpenWebUI Fork
+# Welcome to the ICT OpenWebUI Fork
 
-# jp_dev and prod Branch Differences
+# `jp_dev`, `prod`, and Upstream Differences
 
 ## Overview
 
 The `jp_dev` and `prod` branches are based on Open WebUI with custom modifications for ICT / Salas O'Brien deployment.
 
-Current rebased `jp_dev` target:
+### Verified Branch Status
 
-- Open WebUI version: `0.10.2`
-- Fork baseline: custom ICT / Salas O'Brien deployment features layered on top of upstream Open WebUI
-- Important: some fork features require re-validation after upstream rebases because Open WebUI frequently changes internal APIs, memory handling, tool execution, and frontend settings components.
+Verified against the repository on August 7, 2026:
+
+- `jp_dev`: `87f270a73`
+- `jp_dev` Open WebUI version: `0.11.0`
+- Upstream comparison point: `origin/main` at `01f4282f1`, tagged `v0.11.0`
+- `prod`: `9057cd039`
+- `prod` Open WebUI version: `0.9.6`
+
+> **Important:** `prod` is currently behind `jp_dev`. Features documented below are verified against `jp_dev` unless otherwise noted. Do not assume that a feature is deployed to `prod` until the corresponding `jp_dev` changes have been promoted.
+
+Open WebUI frequently changes internal APIs, database models, memory handling, tool execution, permissions, and frontend settings components. Fork features should be revalidated after every upstream rebase.
 
 ---
 
@@ -18,45 +26,68 @@ Current rebased `jp_dev` target:
 
 ### 1. Tool Server Connection Error Handling
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Better error messages when tool server connections fail.
-- Detection and warnings for content blockers that may interfere with tool server connectivity.
-- Improved user feedback during tool server setup.
-- Tool server connection failures are surfaced to the user instead of silently failing.
+- Tool server verification surfaces connection failures instead of silently discarding them.
+- Likely browser content-blocker or shield failures are distinguished from generic connection failures.
+- Tool server setup and Integrations display more specific error notifications.
+- API helpers preserve timeout, backend detail, and raw connection errors where available.
 
 **Files Modified:**
 
 - `src/lib/components/AddToolServerModal.svelte`
 - `src/lib/components/chat/Settings/Integrations.svelte`
 - `src/lib/i18n/locales/en-US/translation.json`
-- `src/routes/(app)/+layout.svelte`
 - `src/lib/apis/index.ts`
+
+> `src/routes/(app)/+layout.svelte` is not part of the current content-blocker-specific implementation and has been removed from this file list.
 
 ---
 
-### 2. Secret Management for Microsoft OAuth
+### 2. Azure Key Vault Secret Infrastructure and Microsoft OAuth
+
+**Status:** Partially active; previous documentation overstated direct Microsoft OAuth integration.
 
 **What Changed:**
 
-- Replaced direct environment variable access with `get_secret()` for Microsoft OAuth credentials.
-- Enables Microsoft OAuth credentials to be sourced from Azure Key Vault.
-- Keeps environment variable fallback behavior for local/dev deployments.
+- Added Azure Key Vault secret retrieval with environment-variable fallback.
+- Secret names using underscores are translated to Key Vault names using hyphens.
+- Added cached and uncached secret retrieval helpers.
+- Added optional startup environment hydration from Key Vault.
+
+**Microsoft OAuth Caveat:**
+
+Microsoft OAuth configuration in `backend/open_webui/config.py` currently reads:
+
+- `MICROSOFT_CLIENT_ID`
+- `MICROSOFT_CLIENT_SECRET`
+- `MICROSOFT_CLIENT_TENANT_ID`
+
+using `os.getenv()`.
+
+These values can still be supplied through environment variables or populated indirectly by the Key Vault environment hydrator, but `config.py` does **not** currently call `get_secret()` directly for Microsoft OAuth credentials.
 
 **Files Modified:**
 
-- `backend/open_webui/config.py`
 - `backend/open_webui/secrets.py`
+- `backend/open_webui/ext/config_env_hydrator.py`
+- `backend/open_webui/config.py`
 
 ---
 
-### 3. WEBUI_SECRET_KEY Management
+### 3. `WEBUI_SECRET_KEY` Management
+
+**Status:** Active fork behavior.
 
 **What Changed:**
 
-- Application initialization uses `get_secret()` for `WEBUI_SECRET_KEY` retrieval.
-- Keeps compatibility with legacy secret/env names where applicable.
-- Centralizes secret loading logic for better security and easier Azure Key Vault integration.
+- Application bootstrap retrieves `WEBUI_SECRET_KEY` through `get_secret()`.
+- Azure Key Vault is checked first when `VAULT_HOST` is configured.
+- Environment-variable fallback remains available.
+- Runtime configuration continues to consume the resulting environment value.
+- Legacy secret/file handling remains compatible with the application bootstrap process.
 
 **Files Modified:**
 
@@ -66,18 +97,23 @@ Current rebased `jp_dev` target:
 
 ---
 
-### 4. Content Blocks in Chat Response
+### 4. Structured Content Blocks in Chat Responses
+
+**Status:** Active fork behavior.
 
 **What Changed:**
 
-- Added support for including tool results in chat responses.
-- Updated internal key naming from `__active_tool_results__` to `__content_blocks__`.
-- Better rendering and preservation of tool execution results in chat responses.
-- Tool outputs can be surfaced as structured message content instead of being lost during middleware processing.
+- Tool execution context uses `__content_blocks__`.
+- The previous `__active_tool_results__` name is no longer present in the current source.
+- Tool calls and tool results can be preserved as structured `function_call` and `function_call_output` content.
+- Structured tool output is rendered instead of being discarded during middleware processing.
 
 **Files Modified:**
 
 - `backend/open_webui/utils/middleware.py`
+- `src/lib/components/chat/Messages/structuredOutput.ts`
+- `src/lib/components/chat/Messages/StructuredOutputRenderer.svelte`
+- `src/lib/components/chat/Messages/ContentRenderer.svelte`
 - `src/lib/components/chat/Messages/ResponseMessage.svelte`
 - `src/lib/components/common/ToolCallDisplay.svelte`
 
@@ -85,20 +121,23 @@ Current rebased `jp_dev` target:
 
 ### 5. File Upload Error Message Improvements
 
+**Status:** Verified present on `jp_dev`.
+
 **What Changed:**
 
-- Enhanced error messages when file uploads are blocked due to "Allowed File Extensions" restrictions.
-- Error messages explicitly state which file type was rejected and which file types are allowed.
-- Fixed exception handling to preserve specific error messages instead of replacing them with a generic "Error uploading file" message.
-- Improved frontend propagation of backend upload errors.
+- File extension validation reports the rejected extension.
+- The response lists the currently allowed extensions.
+- Backend `HTTPException` details are preserved instead of being replaced by a generic upload error.
+- The frontend API propagates backend `detail` or error messages to the UI.
+- `MessageInput.svelte` displays the resulting error in a toast.
 
 **Before:**
 
-> "Error uploading file"
+> Error uploading file
 
 **After:**
 
-> "File type '.pdf' is not allowed. Allowed types: txt, docx, md"
+> File type '.pdf' is not allowed. Allowed types: txt, docx, md
 
 **Files Modified:**
 
@@ -108,171 +147,199 @@ Current rebased `jp_dev` target:
 
 ---
 
-### 6. Memory Import/Export with Batch API
+### 6. Memory Import/Export with Batch Operations
+
+**Status:** Active fork behavior; updated for Open WebUI 0.11.0.
 
 **What Changed:**
 
-- Added "Export Memories" button to the Manage Memory modal.
-- Added "Import Memories" button that accepts a JSON file and bulk-imports memories.
-- Added batch memory API support for faster imports.
-- Added loading/importing states so users get clear feedback during imports.
-- Batch import generates embeddings and upserts memory vectors in chunks to avoid vector DB batch-size limits.
+- Added memory export and import controls to Personalization settings.
+- Export now preserves current memory fields.
+- Import accepts both the current object format and legacy JSON arrays.
+- Imports are split into operation batches to avoid oversized vector database operations.
+- Imported memories preserve metadata and timestamps where supplied.
+- Loading and importing states provide user feedback.
 
-**Original Export Format:**
+**Current Export Format:**
+
+```json
+{
+  "version": 2,
+  "exported_at": "2026-08-07T19:00:00.000Z",
+  "memories": [
+    {
+      "content": "User prefers dark mode",
+      "type": "user",
+      "path": null,
+      "meta": {},
+      "created_at": 1786138800,
+      "updated_at": 1786138800
+    }
+  ]
+}
+```
+
+**Backward Compatibility:**
+
+Import continues to accept legacy arrays:
 
 ```json
 [
   "User prefers dark mode",
-  "User's favorite language is Python",
-  "User works in healthcare IT"
+  "User's favorite language is Python"
 ]
 ```
 
-**Important 0.10.2 Update Note:**
+It can also accept arrays of memory objects.
 
-Open WebUI's memory system has changed significantly. Memories now include additional fields such as:
+**Current API Behavior:**
 
-- `content`
-- `type`
-- `path`
-- `meta`
-- `created_at`
-- `updated_at`
-
-The current fork feature should be updated to preserve these fields during export while still accepting the old JSON array-of-strings format for backward compatibility.
-
-**Recommended Future Export Format:**
-
-```json
-[
-  {
-    "content": "User prefers dark mode",
-    "type": "user",
-    "path": null,
-    "meta": {}
-  },
-  {
-    "content": "User works in healthcare IT",
-    "type": "context",
-    "path": "work/profile",
-    "meta": {
-      "source": "import"
-    }
-  }
-]
-```
+- The UI imports through operation batches sent to `POST /memories/update`.
+- Import operations use `source: "import"`.
+- `POST /memories/batch/add` remains available for simpler arrays of memory strings.
 
 **Files Modified:**
 
-- `src/lib/components/chat/Settings/Personalization/ManageModal.svelte` - UI: export/import buttons, loading states
-- `src/lib/apis/memories/index.ts` - Frontend API: `addMemoriesBatch()` function
-- `backend/open_webui/routers/memories.py` - Backend API: batch memory import endpoint
-- `backend/open_webui/models/memories.py` - Model: batch memory insert support
+- `src/lib/components/chat/Settings/Personalization.svelte`
+- `src/lib/ext/memory-import-export.ts`
+- `src/lib/ext/memory-ops-api.ts`
+- `src/lib/apis/memories/index.ts`
+- `backend/open_webui/routers/memories.py`
+- `backend/open_webui/models/memories.py`
 
 ---
 
-### 7. Open Terminal File Persist + Transfer Tools
+### 7. Open Terminal File Persistence and Transfer Tools
+
+**Status:** Active fork behavior.
 
 **What Changed:**
 
-- Added an `ext` folder under `backend/open_webui` for fork-specific extensions.
-- Added `terminal_persist_tool.py` to support file transfer between the terminal instance and Open WebUI.
-- Allows terminal-generated files to be persisted into Open WebUI's file system.
-- Allows stored Open WebUI files to be transferred back to the terminal instance.
+- Added terminal-to-OpenWebUI file persistence.
+- Added OpenWebUI-to-terminal reverse file transfer.
+- Terminal-generated files can be saved in Open WebUI and attached to chat.
+- Existing Open WebUI files can be copied into a terminal session.
 
-`terminal_persist_tool` returns:
-
-- `file_id`
-- `download_url`, e.g. `/api/v1/files/{file_id}/content`
-- `download_markdown`, e.g. `[Download simple.txt](/api/v1/files/{file_id}/content)`
-
-Reverse transfer supports:
+`persist_terminal_file_to_platform()` returns:
 
 - `file_id`
-- `path` - destination path on the terminal machine; trailing slash means directory target
+- `download_url`, such as `/api/v1/files/{file_id}/content`
+- `download_markdown`, such as `[Download simple.txt](/api/v1/files/{file_id}/content)`
+
+Reverse transfer accepts:
+
+- `file_id`
+- `path`
+
+A destination ending in `/` is treated as a directory target.
 
 **Files Modified:**
 
 - `backend/open_webui/ext/terminal_persist_tool.py`
 - `backend/open_webui/ext/__init__.py`
 - `backend/open_webui/utils/tools.py`
+- `backend/open_webui/utils/terminals.py`
 - `backend/open_webui/routers/terminals.py`
 - `src/lib/apis/terminal/index.ts`
 - `src/lib/components/chat/XTerminal.svelte`
+
+> The implementation is in `terminal_persist_tool.py`; `ext/__init__.py` only identifies the extension package.
 
 ---
 
 ### 8. Capture Audio Feature
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Added a new chat input option under Capture named "Capture Audio".
-- Records two audio streams simultaneously in chunks.
-- User selects audio sources when starting capture.
-- Supports meeting-style transcription workflows.
-- Added transcript combination/deduplication logic.
-- Modified transcription behavior to support diarization via Azure AI Speech where applicable.
-- Added helper utilities for normalizing and combining meeting audio transcripts.
+- Added a Capture Audio option to chat and recording menus.
+- Records shared/display audio and microphone audio as separate streams.
+- Transcribes audio in chunks in the background.
+- Allows capture to continue with a single source if permission for the other source is unavailable.
+- Merges and deduplicates transcript segments.
+- Supports Azure AI Speech diarization where configured.
+
+**Backend Endpoint:**
+
+```text
+POST /api/v1/audio/capture/transcriptions
+```
 
 **Files Modified:**
 
-- `backend/open_webui/routers/audio.py`
+- `backend/open_webui/ext/audio_capture_router.py`
 - `backend/open_webui/ext/audio_transcription.py`
 - `src/lib/apis/audio/index.ts`
 - `src/lib/components/chat/MessageInput.svelte`
 - `src/lib/components/chat/MessageInput/InputMenu.svelte`
+- `src/lib/components/chat/MessageInput/RecordMenu.svelte`
 - `src/lib/components/chat/MessageInput/MeetingAudioCapture.svelte`
 - `src/lib/ext/meeting-audio-transcript.ts`
 
 **Commits:**
 
-- [55ed65b](https://github.com/I-C-Thomasson-Associates/open-webui/commit/55ed65bb76cd96462c06dfc2cc12377e7a095517) - feat: add Capture Audio to chat options
-- `780fd942d` - feat: separate audio streams for meeting audio capture, transcribe both and combine resulting transcriptions
-- `a10810c18` - refactor capture audio changes / transcription formatting
-- `04e784052` - fix: dedup generated transcripts
+- [`55ed65b`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/55ed65bb76cd96462c06dfc2cc12377e7a095517) — feat: add Capture Audio to chat options
+- `780fd942d` — feat: separate audio streams and combine transcriptions
+- `a10810c18` — refactor capture audio and transcription formatting
+- `04e784052` — fix: deduplicate generated transcripts
 
 ---
 
-### 9. `DATABASE_URL` Modifications
+### 9. `DATABASE_URL` and Key Vault Hydration
+
+**Status:** Active with an important correction.
 
 **What Changed:**
 
-- `DATABASE_URL` can be retrieved from the secrets manager / Azure Key Vault.
-- PostgreSQL URLs can be adjusted to include the expected database name and SSL mode.
-- Supports hosted database connection strings where the base URL is stored in Key Vault.
+- `DATABASE_URL` is read from the environment.
+- The environment can optionally be hydrated from Azure Key Vault before runtime configuration is loaded.
 
-**Example Logic:**
+**Important Current Behavior:**
 
-```python
-if 'postgre' in DATABASE_URL:
-    log.info('Using DATABASE_URL from secrets manager or environment variable.')
-    DATABASE_URL = DATABASE_URL + '/openwebui?sslmode=require'
+The current source does **not** automatically append:
+
+```text
+/openwebui?sslmode=require
 ```
+
+The complete database name, SSL mode, and query parameters must be included in the secret or environment value.
 
 **Files Modified:**
 
 - `backend/open_webui/env.py`
 - `backend/open_webui/secrets.py`
+- `backend/open_webui/ext/config_env_hydrator.py`
 
-**Commit:**
+**Historical Commit:**
 
-- [e40ae2a](https://github.com/I-C-Thomasson-Associates/open-webui/commit/e40ae2af7bd51b8a6718ad120b811fc5bcfe9cb6)
+- [`e40ae2a`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/e40ae2af7bd51b8a6718ad120b811fc5bcfe9cb6) — historical database URL adjustment
+
+> The URL-appending behavior introduced by this historical commit is not present in the current `jp_dev` source.
 
 ---
 
 ### 10. OAuth Callback Proxy for Tool Servers
 
+**Status:** Active fork behavior, with a corrected URL policy.
+
 **What Changed:**
 
-- Added UI support to configure `auth_callback_proxy` on tool servers.
-- Added backend callback proxy middleware to match configured host/path and forward OAuth callback requests to the target URL.
-- Added centralized validation for callback proxy config:
-  - host
-  - path
-  - target URL
-- Aligned API validation errors between frontend and backend.
-- Updated callback target handling to require HTTPS URLs and keep runtime proxy behavior consistent with validation.
-- Prevents unsafe callback proxy configurations.
+- Added `auth_callback_proxy` configuration to tool servers.
+- Added backend middleware that matches configured callback hosts and paths.
+- Added centralized callback configuration validation.
+- Filters sensitive request headers, including authorization, cookies, and API-key headers.
+- Filters sensitive response headers such as `Set-Cookie`.
+- Applies request body limits and forwards appropriate host/protocol metadata.
+
+**Current URL Policy:**
+
+The current validator accepts both:
+
+- `http://`
+- `https://`
+
+An older commit enforced HTTPS-only targets, but current source no longer enforces that restriction. Deployments requiring HTTPS-only callback targets must enforce that policy operationally or restore code-level enforcement.
 
 **Files Modified:**
 
@@ -284,21 +351,32 @@ if 'postgre' in DATABASE_URL:
 
 **Commits:**
 
-- [1c21e8209](https://github.com/I-C-Thomasson-Associates/open-webui/commit/1c21e820965af920a81a44e2a197314527574f7f) - feat: add AuthCallbackProxyMiddleware and UI support for OAuth callback proxy configuration
-- [a39bd0819](https://github.com/I-C-Thomasson-Associates/open-webui/commit/a39bd08190ecc4fee12e541c5f12247d8c3ba008) - feat: implement auth callback proxy validation and security enhancements
-- [aac1c4257](https://github.com/I-C-Thomasson-Associates/open-webui/commit/aac1c4257d9834a9b87f78999ad529b832285117) - feat: enforce HTTPS for auth callback proxy configuration and validation
+- [`1c21e8209`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/1c21e820965af920a81a44e2a197314527574f7f) — add callback proxy middleware and UI
+- [`a39bd0819`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/a39bd08190ecc4fee12e541c5f12247d8c3ba008) — validation and security hardening
+- [`aac1c4257`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/aac1c4257d9834a9b87f78999ad529b832285117) — historical HTTPS enforcement
 
 ---
 
 ### 11. Terminal Tool Gateway
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Added a gateway that allows terminal sessions to call configured tool servers through Open WebUI.
-- Adds seeded request headers for terminal-originated tool calls.
-- Supports endpoint discovery from tool server OpenAPI specs.
-- Adds validation and allowlisting for gateway request paths and methods.
-- Avoids forwarding browser/session credentials directly to terminal-hosted calls.
+- Terminal sessions can call configured tool servers through Open WebUI.
+- Terminal sessions receive seeded gateway URL/token headers.
+- OpenAPI specifications are used for endpoint discovery.
+- Requests are restricted by configured path and HTTP method allowlists.
+- Paths are sanitized before forwarding.
+- User grants are checked before tool server access is allowed.
+- Browser/session authorization, cookies, API keys, forwarded-user headers, and similar credentials are not copied from terminal-originated requests.
+- Only trusted server-side authentication/custom headers are used.
+
+**Route Prefix:**
+
+```text
+/api/v1/ext/terminal-tool-gateway
+```
 
 **Files Modified:**
 
@@ -310,112 +388,154 @@ if 'postgre' in DATABASE_URL:
 
 **Commits:**
 
-- `e521d7ae3` - feat: add terminal tool gateway integration and update proxy handling
-- `c50bead57` - feat: implement terminal tool gateway configuration in AddToolServerModal
-- `f767071bb` - feat: add methods for gateway request validation and endpoint listing
+- `e521d7ae3` — add terminal tool gateway integration
+- `c50bead57` — add terminal gateway configuration UI
+- `f767071bb` — add request validation and endpoint listing
 
 ---
 
-## 12. Salas O'Brien Analytics Endpoint
+### 12. Salas O'Brien Analytics Endpoint
+
+**Status:** Active fork behavior.
 
 **What Changed:**
 
-- Added a custom `salasobrien` backend router exposing an admin-only analytics endpoint for Power BI chargeback reporting.
-- Added a `salasobrien_cost` utility that resolves the USD cost of each assistant message from token usage.
-- Reads per-assistant-message rows directly from the `chat_message` table (token usage, model id/name, chat metadata, user identity).
-- Attributes each message to a business unit via the user's group membership.
-- Prices OpenRouter messages from the provider-supplied cost and Azure Foundry messages from a Key Vault rate table.
+- Added an admin-only analytics endpoint for Power BI chargeback reporting.
+- Reads assistant-message usage rows from `chat_message`.
+- Attributes usage to users and business units.
+- Resolves per-message cost from provider usage, LiteLLM metadata, or Foundry rates.
+- Supports opaque keyset pagination.
 
 **Endpoint:**
 
-`GET /api/v1/salasobrien/analytics` — admin-only (`get_admin_user`).
-
-Query parameters:
-
-- `start` (required) — epoch seconds, inclusive
-- `end` (required) — epoch seconds, exclusive (window must not exceed 366 days)
-- `group` (optional) — filter to a single business unit / group name
-- `cursor` (optional) — opaque cursor returned as `next_cursor` from the previous page
-- `limit` (optional) — rows per page, default 10,000, max 100,000
-
-**Response Format:**
-
+```text
+GET /api/v1/salasobrien/analytics
 ```
+
+Requires `get_admin_user`.
+
+**Query Parameters:**
+
+- `start` — required epoch seconds, inclusive
+- `end` — required epoch seconds, exclusive
+- `group` — optional business unit/group filter
+- `cursor` — optional opaque cursor from the previous response
+- `limit` — default 10,000; minimum 1; maximum 100,000
+
+The requested window must not exceed 366 days.
+
+**Response Fields:**
+
+- `timestamp`
+- `chat_id`
+- `chat_title`
+- `user_id`
+- `user_email`
+- `user_name`
+- `business_unit`
+- `model`
+- `model_name`
+- `backend`
+- `prompt_tokens`
+- `completion_tokens`
+- `total_tokens`
+- `cost_usd`
+- `next_cursor`
+
+`next_cursor` is `null` on the final page.
+
+**Business Unit Attribution:**
+
+- Business units are derived from group membership.
+- If a user belongs to multiple groups, the first group alphabetically is selected and a warning is logged.
+
+**Cost Resolution Order:**
+
+1. Inline `usage.cost`
+2. LiteLLM rate lookup by deployment ID
+3. LiteLLM rate lookup by model name
+4. Azure Foundry rate table
+
+Inline `usage.cost` is not restricted specifically to OpenRouter; any provider usage block containing this value can use that path.
+
+**Foundry Rate Secret:**
+
+The application requests:
+
+```text
+FOUNDRY_MODEL_RATES
+```
+
+`secrets.py` converts this to the Key Vault secret name:
+
+```text
+FOUNDRY-MODEL-RATES
+```
+
+Rates are loaded uncached for each analytics request.
+
+**Foundry Rate Table Example:**
+
+```json
 {
-  "rows": [
-    {
-      "timestamp": 1745539200,
-      "chat_id": "…",
-      "chat_title": "Submittal review",
-      "user_id": "…",
-      "user_email": "user@salasobrien.com",
-      "user_name": "First Last",
-      "business_unit": "Engineering",
-      "model": "FOUNDRY.gpt-5.4",
-      "model_name": "GPT-5.4",
-      "prompt_tokens": 1200,
-      "completion_tokens": 340,
-      "total_tokens": 1540,
-      "cost_usd": 0.008100
-    }
-  ],
-  "next_cursor": "MTc0NTUzOTIwMDp…"
-}
-```
-
-`next_cursor` is `null` on the final page. To page through a window, pass the returned `next_cursor` back on the next request until it is `null`.
-
-
-**Cost Resolution (`salasobrien_cost.py`):**
-
-- **OpenRouter models** — the `cost` field is already present in the usage block and is trusted/passed through directly. No rate table needed.
-- **Azure Foundry models** — do not return cost, so cost is computed from token counts × per-million rates loaded on every request from Key Vault secret `FOUNDRY-MODEL-RATES` (only Foundry models need entries).
-- Supports tiered pricing (`tier_threshold` + `*_long` rates) and a cached-token discount via `prompt_tokens_details.cached_tokens`.
-- **Custom agents** log under their own id (which has no pricing info); the route substitutes the agent's base model so the Foundry rate path can price them.
-- Messages with zero prompt and zero completion tokens resolve to `null` cost (guards historical rows with no usage).
-
-**Foundry Rate Table Format:**
-
-The rate table maps the model id — lowercased with the `foundry.` prefix stripped (e.g. `FOUNDRY.gpt-5.4` → `gpt-5.4`) — to its per-million-token rates. Entries may add `tier_threshold` and `*_long` rates for tiered pricing.
-
-```
-{
-  "gpt-5.5":  { "input": 5.00, "cached_input": 0.50, "output": 30.00 },
-  "gpt-5.4":  {
-    "input": 2.50, "cached_input": 0.25, "output": 15.00,
-    "input_long": 5.00, "cached_input_long": 0.50, "output_long": 22.50,
-    "tier_threshold": 272000
+  "gpt-5.5": {
+    "input": 5.0,
+    "cached_input": 0.5,
+    "output": 30.0
   },
-  "deepseek-v3.2": { "input": 0.58, "cached_input": 0.58, "output": 1.68 }
+  "gpt-5.4": {
+    "input": 2.5,
+    "cached_input": 0.25,
+    "output": 15.0,
+    "input_long": 5.0,
+    "cached_input_long": 0.5,
+    "output_long": 22.5,
+    "tier_threshold": 272000
+  }
 }
 ```
+
+Additional behavior:
+
+- Supports cached-token discounts.
+- Supports long-context/tiered pricing.
+- Custom agents can be priced through their base model.
+- Messages with zero prompt and completion tokens receive `null` cost.
 
 **Files Modified:**
 
-- `backend/open_webui/routers/salasobrien.py` — analytics endpoint, cursor pagination, BU attribution
-- `backend/open_webui/utils/salasobrien_cost.py` — cost resolution, Foundry rate loading from Key Vault
-- `backend/open_webui/main.py` — router registration under `/api/v1/salasobrien`
-- `src/lib/apis/analytics/index.ts` — frontend API bindings
+- `backend/open_webui/routers/salasobrien.py`
+- `backend/open_webui/utils/salasobrien_cost.py`
+- `backend/open_webui/main.py`
+- `src/lib/apis/analytics/index.ts`
 
-**Commits:**
+**Verified Commits:**
 
-- `cc77aa133` — adding salasobrien.py router with analytics endpoint and util for cost analysis
-- `8951f692b` / `1924f4444` — routing model rates logic to pull from Key Vault
-- `2076c7572` / `dceba3bf5` — updating route to include model names
-- `6b738f885` / `36ec1fcf5` — fix: update salasobrien route for analytics
-- `b933686d5` / `c32196ce8` — fix: re-register salasobrien router dropped in upstream merge
+- `837dd4a42` — update Salas O'Brien route for LiteLLM configuration
+- `6b738f885` — fix analytics route
+
+The router is currently registered once in `main.py`.
 
 ---
 
 ### 13. Usage Tab and Usage Limits
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Added a user-facing Usage tab in Settings.
-- Added backend usage routes and utilities.
-- Tracks usage/cost information for users.
-- Supports tier/rate configuration from secrets.
-- Integrates with Redis-backed usage counters where configured.
+- Added a user-facing Usage tab.
+- Added current-user usage and usage-limit APIs.
+- Added monthly Redis-backed usage counters.
+- Added tier configuration through secrets.
+- Provides tier, percentage, reset time, and exemption information.
+
+**Endpoints:**
+
+```text
+GET /api/v1/users/usage
+GET /api/v1/usage/limit
+```
 
 **Files Modified:**
 
@@ -426,45 +546,62 @@ The rate table maps the model id — lowercased with the `foundry.` prefix strip
 - `src/lib/components/chat/Settings/Usage.svelte`
 - `src/lib/components/chat/SettingsModal.svelte`
 
-**Commits:**
+**Verified Commit:**
 
-- `30919d85f` / `5a1974e02` - feat: add usage tab in user settings
-- `ab75b8fc0` / `99ef70d78` - fix: UI changes for Usage tab
+- `ab75b8fc0` — fix Usage tab UI
 
 ---
 
 ### 14. Tool Result Attachment Handling
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Tool results can return file attachments.
-- Supports base64 payloads and metadata processing.
-- Detects attachment-style tool responses and stores them as Open WebUI files.
-- Adds generated file metadata to chat/tool output.
-- Improves handling of text content decoding for attachment-like responses.
+- Tool responses can return attachment-style files.
+- Detects `Content-Disposition: attachment`.
+- Accepts validated base64 data URI payloads.
+- Enforces attachment size handling.
+- Stores attachments as Open WebUI files.
+- Adds uploaded files to chat metadata.
+- Text-like attachments can produce a text source event.
+- Frontend chat rendering displays returned image/file attachments.
 
 **Files Modified:**
 
 - `backend/open_webui/ext/tool_result_files.py`
 - `backend/open_webui/utils/middleware.py`
 - `backend/open_webui/utils/tools.py`
+- `src/lib/components/chat/Chat.svelte`
+- `src/lib/components/chat/Messages/ResponseMessage.svelte`
 - `src/lib/components/common/ToolCallDisplay.svelte`
 
 **Commits:**
 
-- `7b3933ef9` / `711815e17` - feat: implement tool result attachment handling with base64 support
-- `c2b71b204` / `e00675b82` - feat: enhance tool result attachment handling with text content decoding
-- `68135c336` / `74078256c` - feat: enhance file handling in tool result attachments with improved metadata processing
+- `7b3933ef9` — base64 attachment handling
+- `c2b71b204` — text content decoding
+- `68135c336` — file metadata improvements
 
 ---
 
 ### 15. Image Edit Normalization
 
+**Status:** Active fork behavior.
+
 **What Changed:**
 
-- Added helpers to normalize image edit inputs before forwarding them to OpenAI-compatible image edit APIs.
-- Converts or normalizes image data to PNG where needed.
-- Helps avoid API failures caused by unsupported image formats or malformed image payloads.
+- Normalizes image edit input before forwarding it to OpenAI-compatible APIs.
+- Decodes data URL image input.
+- Applies EXIF orientation.
+- Converts images to RGB or RGBA as appropriate.
+- Encodes normalized input as PNG multipart data.
+- Supports single and multiple image-edit inputs.
+
+**Configuration:**
+
+```text
+ENABLE_OPENAI_IMAGE_EDIT_NORMALIZATION
+```
 
 **Files Modified:**
 
@@ -472,181 +609,342 @@ The rate table maps the model id — lowercased with the `foundry.` prefix strip
 - `backend/open_webui/routers/images.py`
 - `backend/open_webui/config.py`
 
-**Commit:**
+**Verified Commit:**
 
-- `65319ee48` / `f2727c2c6` - feat: add image edit normalization helpers for PNG conversion
+- `65319ee48` — add image edit PNG normalization
 
 ---
 
-### 16. Azure OpenAI / Foundry Request Handling
+### 16. Azure OpenAI / Foundry Request Compatibility
 
-**What Changed:**
+**Status:** Partly historical; much of the current Azure behavior now matches upstream.
 
-- Improved Azure OpenAI / Foundry request handling.
-- Added support for Azure-specific model URL behavior.
-- Improved handling of Azure API request parameters.
-- Added compatibility logic for model/deployment names and API-version-specific payloads.
-- Added debug logging during development, then removed noisy debug logs after validation.
+**Current Behavior:**
+
+- Supports Azure `/openai/v1` endpoint formatting.
+- Supports deployment-style Azure URLs.
+- Sanitizes model/deployment names before constructing deployment paths.
+- Handles Azure API-version query behavior.
+- Supports chat, Responses, and embeddings request branches.
+- Captures `x-litellm-model-id` where available for attribution/cost resolution.
+
+The broad Azure URL and API-version behavior is no longer entirely a fork-only difference from upstream Open WebUI 0.11.0.
 
 **Files Modified:**
 
 - `backend/open_webui/routers/openai.py`
 
-**Commits:**
+**Relevant Verified Commits:**
 
-- `28a844162` / `d96c91cd8` - fix: update Azure API request handling and add debug logging
-- `5d00d4ec9` / `338068681` - refactor: remove debug logging from generate_chat_completion function
+- `99f3c554c` — support Azure `/openai/v1` endpoint format
+- `a2a9a3a42` — prevent path traversal through Azure deployment model names
 
 ---
 
-### 17. Workspace/User Permission Extensions
+### 17. Workspace and User Permission Extensions
 
-**What Changed:**
+**Status:** Present, but largely upstream parity in Open WebUI 0.11.0.
 
-- Added user permission controls for workspace resources.
-- Extended permissions for models, prompts, tools, skills, channels, import/export, and sharing behavior.
-- Added related backend and frontend permission handling.
+Current permission models include controls for:
 
-**Files Modified:**
+- Workspace models
+- Knowledge
+- Prompts
+- Tools
+- Skills
+- Import/export operations
+- Sharing/public sharing
+- User/group access grants
+- Channels
 
-- `backend/open_webui/models/groups.py`
-- `backend/open_webui/routers/configs.py`
+The principal permission schema and frontend defaults now match `origin/main` at 0.11.0, so this should be treated as a historical fork customization and a rebase-verification area rather than an entirely current branch difference.
+
+**Current Files:**
+
+- `backend/open_webui/config.py`
+- `backend/open_webui/routers/users.py`
 - `backend/open_webui/routers/skills.py`
-- `src/routes/(app)/+layout.svelte`
-- `src/lib/i18n/locales/en-US/translation.json`
 - `src/lib/constants/permissions.ts`
-
-**Commits:**
-
-- `2dbf46537` / `97ab31078` - feat: add user permissions for workspace models, prompts, and tools
-- `2a1bab754` / `9f36c91f8` - feat: add USER_PERMISSIONS_FEATURES_CHANNELS configuration and update requirements
+- `src/lib/components/admin/Users/Groups/Permissions.svelte`
+- `src/routes/(app)/workspace/+layout.svelte`
 
 ---
 
 ### 18. Skills and PostgreSQL Compatibility Fixes
 
-**What Changed:**
+**Status:** Partially active; some behavior has since changed upstream.
 
-- Added validation to prevent duplicate skill names.
-- Fixed skill retrieval behavior for PostgreSQL-backed deployments.
-- Fixed handling of `function_name_filter_list` for both PostgreSQL and SQLite.
-- Added support for both list and string representations where upstream behavior varied.
+**Current Behavior:**
+
+- `Skill.name` has a database uniqueness constraint.
+- The router explicitly checks duplicate skill IDs.
+- Permission checks distinguish ordinary skill creation from skill import.
+- Skill export requires the corresponding export permission.
+- `function_name_filter_list` accepts both:
+  - a list
+  - a comma-delimited string
+- Filtering behavior is compatible with PostgreSQL and SQLite paths.
+
+The previous explicit router-level duplicate-name check is no longer clearly present; duplicate names are currently protected primarily by the database uniqueness constraint.
 
 **Files Modified:**
 
 - `backend/open_webui/routers/skills.py`
 - `backend/open_webui/models/skills.py`
 - `backend/open_webui/utils/tools.py`
+- `backend/open_webui/utils/middleware.py`
 
-**Commits:**
+**Verified Commits:**
 
-- `47e127ac0` / `42b9251a6` - feat: add validation to prevent duplicate skill names and fix PostgreSQL database for skill retrieval
-- `7b180daa3` / `8c1c1dabd` - fix: handle function_name_filter_list for both PostgreSQL and SQLite
-- `3857c105f` / `5318e38f3` - fix: handle function_name_filter_list for both list and string formats
+- `47e127ac0` — duplicate skill name and PostgreSQL retrieval work
+- `7b180daa3` — PostgreSQL/SQLite filter handling
+- `3857c105f` — list/string filter handling
 
 ---
 
-### 19. Share Permissions and Database Dialect Fixes
+### 19. Database Dialect and Access-Grant Compatibility
 
-**What Changed:**
+**Status:** Historical customization; current model files match upstream 0.11.0.
 
-- Improved JSON extraction for share permissions based on database dialect.
-- Added compatibility fixes for SQLite and PostgreSQL JSON behavior.
-- Fixed share permission handling in areas that use serialized JSON permissions.
+Current source contains dialect-specific behavior where required, including:
 
-**Files Modified:**
+- SQLite JSON extraction
+- PostgreSQL JSON path extraction
+- Dialect-specific chat search and token usage queries
+
+However, access control has increasingly moved from serialized permission JSON to relational access grants. `access_grants.py` explicitly replaces older JSON-column filtering with relational joins.
+
+The following files currently have no fork diff from `origin/main`:
 
 - `backend/open_webui/models/chats.py`
 - `backend/open_webui/models/chat_messages.py`
-- `backend/open_webui/routers/skills.py`
+- `backend/open_webui/models/skills.py`
 - `backend/open_webui/models/access_grants.py`
 
-**Commit:**
-
-- `89cddca41` / `d8ba6088a` - fix: enhance JSON extraction for share permissions based on database dialect
+This section should therefore be treated as an upstream-parity/rebase verification item, not an active `jp_dev` difference.
 
 ---
 
-### 20. Package and Dependency Updates
+### 20. Package and Dependency Changes
 
-**What Changed:**
+**Status:** Corrected for the current 0.11.0 source.
 
-- Added and pinned packages required by fork features.
-- Added Azure Key Vault dependencies.
-- Added memory and model routing dependencies.
-- Updated package lock files after dependency changes.
-- Adjusted PyMongo compatibility across upstream changes.
+**Current Python Dependencies:**
 
-**Files Modified:**
+`backend/requirements.txt` includes:
 
-- `backend/requirements.txt`
-- `package-lock.json`
-- `package.json`
+- `azure-identity==1.25.3`
+- `azure-storage-blob==12.29.0`
+- `azure-keyvault-secrets==4.9.0`
+- `pymongo==4.17.0`
 
-**Notable Dependencies:**
+`pyproject.toml` includes:
 
-- `azure-identity`
-- `azure-keyvault-secrets`
-- `azure-storage-blob`
+- `azure-identity==1.25.3`
+- `azure-storage-blob==12.29.0`
+- `pymongo==4.17.0`
+
+**Current Fork Difference:**
+
+`azure-keyvault-secrets` is the meaningful current fork-only dependency in `backend/requirements.txt`.
+
+The other listed Azure and PyMongo dependencies are also present upstream in Open WebUI 0.11.0.
+
+**No Longer Declared:**
+
+The current source does not declare either of the following as installed dependencies:
+
 - `litellm`
 - `mem0ai`
-- `pymongo`
 
-**Commits:**
+The application still handles LiteLLM-compatible metadata and rate information, but does not currently declare the LiteLLM Python package.
 
-- `6f5024f33` / `ddc9fb441` - feat: add mem0ai package for memory management
-- `eaed3ffc2` / `021280a0d` - feat: add litellm to requirements
-- `2683f3f0a` / `10f00938c` - fix: pin pymongo version
-- `36bad7328` / `9a7ea5439` - regenerate package-lock
+`package.json` and `package-lock.json` are JavaScript dependency manifests and do not contain these Python packages.
+
+**Historical Commits:**
+
+- `6f5024f33` — historically added `mem0ai`
+- `eaed3ffc2` — historically added `litellm`
+- `2683f3f0a` — PyMongo pin
+- `36bad7328` — regenerated `package-lock.json`
+
+> The first two packages were historically added but are no longer present in the current dependency declarations.
 
 ---
 
 ### 21. Docker Build Workflow Changes
 
+**Status:** Active fork behavior.
+
+**Current Workflow:**
+
+```text
+.github/workflows/docker.yaml
+```
+
+There is no current `.github/workflows/docker-build.yaml`.
+
 **What Changed:**
 
-- Updated Docker image build workflow for fork deployment needs.
-- Added workflow-dispatch controls for different image variants.
-- Refactored workflow eligibility checks.
-- Fixed conditional syntax for job execution.
-- Renamed/adjusted Docker build workflow after upstream merge conflicts.
+- Supports manual `workflow_dispatch`.
+- Supports selectable image variants:
+  - main
+  - CUDA
+  - CUDA 12.6
+  - Ollama
+  - slim
+- Pushes are configured for `jp_dev` and version tags.
+- Non-manual runs build main and slim variants by default.
+- Uses centralized variant eligibility logic.
+- Applies eligibility to build, merge, and publishing behavior.
+- Uses workflow concurrency cancellation by Git ref.
+- Publishes to GitHub Container Registry.
+
+**Verified Commits:**
+
+- `5c559a5bb` — workflow update
+- `e50a8e9be` — rename/merge workflow adjustment
+- `38d43dc0f` — streamline eligibility checks
+- `5cd246936` — fix conditional job execution
+
+---
+
+### 22. Responses API Streaming Normalization
+
+**Status:** Active on `jp_dev`; not yet present on the current `prod` branch.
+
+**What Changed:**
+
+Open WebUI can configure an OpenAI-compatible connection with:
+
+```text
+api_type = responses
+```
+
+Before this fix, streaming requests through:
+
+```text
+POST /api/v1/chat/completions
+```
+
+could return raw OpenAI Responses API events such as:
+
+```text
+response.created
+response.output_text.delta
+response.completed
+```
+
+instead of the Chat Completions streaming contract expected by clients:
+
+```text
+chat.completion.chunk
+```
+
+This also affected:
+
+```text
+POST /api/v1/messages
+```
+
+because the Anthropic stream converter expects Chat Completions `choices[].delta` events. Raw Responses events were ignored, resulting in an Anthropic stream with lifecycle events but no content blocks.
+
+**Fix:**
+
+- Added Responses-SSE to Chat-Completions-SSE normalization.
+- Applied only to connections configured with `api_type == "responses"`.
+- Standard Chat Completions providers continue using the existing stream handler.
+- Preserves stable completion ID, model, and timestamp.
+- Emits the assistant role exactly once.
+- Converts text deltas to `delta.content`.
+- Converts reasoning deltas to `delta.reasoning_content`.
+- Converts function-call metadata and argument deltas to indexed `delta.tool_calls`.
+- Normalizes usage:
+  - `input_tokens` → `prompt_tokens`
+  - `output_tokens` → `completion_tokens`
+- Maps incomplete responses:
+  - `max_output_tokens` → `finish_reason: "length"`
+  - `content_filter` → `finish_reason: "content_filter"`
+- Handles completed, incomplete, failed, upstream `[DONE]`, and EOF termination without duplicate terminal output.
+- Emits exactly one final `[DONE]`.
+- Allows the existing Anthropic converter to produce normal `content_block_start`, `content_block_delta`, and `content_block_stop` events.
 
 **Files Modified:**
 
-- `.github/workflows/docker.yaml`
-- `.github/workflows/docker-build.yaml`
+- `backend/open_webui/routers/openai.py`
+- `test/test_responses_stream_conversion.py`
 
-**Commits:**
+**Commit:**
 
-- `5c559a5bb` / `1b8982586` - update workflow file
-- `e50a8e9be` / `c225d4510` - fix: rename docker-build for merge
-- `38d43dc0f` / `3c53de8f1` - refactor: streamline Docker workflow eligibility checks
-- `5cd246936` / `7d06989f3` - fix: update conditional syntax for job execution in Docker workflow
+- [`87f270a73`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/87f270a733bd49389cf74c018786a8b55cffcc39) — fix: normalize Responses API streaming output
+
+**Validation Note:**
+
+Focused regression tests were added for:
+
+- fragmented and CRLF SSE
+- text and reasoning
+- empty completions
+- normalized usage
+- incomplete responses
+- multiple interleaved tool calls
+- duplicate terminal suppression
+- Anthropic content-block conversion
+
+The targeted test command was attempted locally, but the repository virtual environment did not contain `pytest`, so no tests ran:
+
+```cmd
+set PYTHONPATH=backend&& .venv\Scripts\python.exe -m pytest -q test\test_responses_stream_conversion.py
+```
+
+Reported error:
+
+```text
+No module named pytest
+```
 
 ---
 
 ## Deployment Notes
 
-**Prerequisites:**
+### Required Configuration
 
-- `get_secret()` must be configured in the deployment environment.
-- Azure Key Vault access must be available when using Key Vault-backed secrets.
-- Microsoft OAuth credentials should be stored in Azure Key Vault or equivalent secret storage.
-- Database connection strings may be sourced from Azure Key Vault.
-- Redis should be configured if usage-limit tracking is enabled.
-- Terminal gateway and terminal file transfer features require terminal server compatibility.
-- Azure AI Speech configuration is required for diarization/capture-audio workflows that depend on Azure transcription.
+- Set `VAULT_HOST` to enable Azure Key Vault integration.
+- The workload identity, managed identity, or other `DefaultAzureCredential` source must have permission to read Key Vault secrets.
+- Environment variables remain the fallback when Key Vault is unavailable.
+- Key Vault secret names use hyphens where environment variable names use underscores.
+- Supply a complete `DATABASE_URL`, including database name and SSL parameters.
+- Configure Redis when usage-limit tracking is enabled.
+- Configure the terminal server for terminal file transfer and gateway support.
+- Configure Azure AI Speech when capture-audio transcription or diarization depends on Azure.
+- Configure `FOUNDRY-MODEL-RATES` in Key Vault when Foundry models require analytics pricing.
+- Configure the usage-limit tier secret expected by `usage_limits.py`.
 
-**Important:**
+### Security Notes
 
-These changes are intended to be reflected in both the `jp_dev` and `prod` branches.
+- Microsoft OAuth currently reads environment variables in `config.py`; Key Vault support is indirect through environment hydration.
+- OAuth callback proxy targets currently allow HTTP and HTTPS. Enforce HTTPS operationally if required.
+- Terminal gateway requests intentionally do not forward browser/session credentials.
+- Treat callback proxy and terminal gateway allowlists as security-sensitive configuration.
 
-After rebasing onto a newer upstream Open WebUI version, verify the following before deployment:
+### Rebase Checklist
 
-- Memory import/export still matches the current Open WebUI memory schema.
-- Capture Audio route and frontend API signatures still match.
-- Terminal gateway routes are registered.
-- OAuth callback proxy middleware is registered.
+After rebasing onto a newer upstream version, verify:
+
+- The package version and upstream base are updated in this page.
+- The `prod` branch has actually received the intended `jp_dev` changes.
+- Memory export preserves the current memory schema.
+- Legacy memory import remains backward compatible.
+- Capture Audio routes and frontend API signatures still match.
+- The audio capture router is registered exactly once.
+- Terminal gateway and terminal transfer routes remain registered.
+- OAuth callback proxy middleware remains registered.
 - Salas O'Brien analytics and Usage routers are registered exactly once.
-- Tool result attachment handling is still wired into middleware/tool execution.
-- `get_secret()` is still used for sensitive values that should come from Key Vault.
+- Tool result attachment handling remains wired into tool-result processing.
+- Structured `__content_blocks__` handling remains compatible with current middleware.
+- Responses-backed streaming is normalized before reaching Chat Completions and Anthropic clients.
+- Key Vault integration still retrieves secrets requiring direct secret-manager access.
+- Microsoft OAuth environment hydration occurs before OAuth configuration is evaluated.
+- The complete `DATABASE_URL` is supplied without relying on automatic URL suffixing.
+- Current dependency manifests still include `azure-keyvault-secrets`.
+- Docker workflow triggers and image variants remain appropriate for the deployment branch.
