@@ -905,6 +905,43 @@ No module named pytest
 
 ---
 
+### 23. Streaming Terminal File Uploads
+
+The terminal client can upload files through a bounded streaming endpoint, avoiding the need to buffer an entire file in memory before it is sent to Open WebUI.
+
+- **Endpoint:** `POST /api/v1/files/upload-stream`
+- **Controls:**
+  - `OPEN_WEBUI_TERMINAL_UPLOAD_MAX_BYTES` limits the accepted upload size.
+  - `OPEN_WEBUI_TERMINAL_UPLOAD_TIMEOUT_SECONDS` limits the time allowed for an upload.
+- **Behavior:** Requests that exceed either limit are rejected; successful uploads follow the normal file-processing path.
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/files/upload-stream" \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@/path/to/file"
+```
+
+- **Commit:** [`8879a39a9`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/8879a39a9)
+
+---
+
+### 24. Administrator Memory-Index Rebuild
+
+Administrators can rebuild the vector-memory collections for all users without deleting the SQL-backed memory records.
+
+- **Endpoint:** `POST /api/v1/memories/reset/all`
+- **Authorization:** Administrator access is required.
+- **Behavior:** The operation rebuilds each user's memory vector collection from the persisted SQL memory rows. It does not delete persisted memories.
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/memories/reset/all" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+- **Commit:** [`57b86fb77`](https://github.com/I-C-Thomasson-Associates/open-webui/commit/57b86fb77)
+
+---
+
 ## Deployment Notes
 
 ### Required Configuration
